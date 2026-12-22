@@ -7,6 +7,7 @@ endif()
 
 # find dependencies
 find_package(ament_cmake REQUIRED)
+find_package(ament_cmake_python REQUIRED)
 # uncomment the following section in order to fill in
 # further dependencies manually.
 # find_package(<dependency> REQUIRED)
@@ -14,6 +15,13 @@ find_package(ament_cmake REQUIRED)
 install(
   DIRECTORY launch urdf config worlds rviz
   DESTINATION share/${PROJECT_NAME}
+)
+
+ament_python_install_package(diff_drive_safety)
+
+install(
+  PROGRAMS scripts/safety_gate_node.py scripts/gate_watchdog_node.py
+  DESTINATION lib/${PROJECT_NAME}
 )
 
 if(BUILD_TESTING)

@@ -1,0 +1,13 @@
+safety_gate:
+  ros__parameters:
+    use_sim_time: true
+    rate: 20.0
+    margin: 0.15        # clearance kept around the robot [m]
+    max_v: 0.5
+    max_w: 1.5
+    # Stopping model: measure these on a real robot before trusting them.
+    decel: 1.0
+    ang_decel: 3.0
+    latency: 0.15
+    scan_timeout: 0.35
+    cmd_timeout: 0.5

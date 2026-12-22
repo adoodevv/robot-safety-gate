@@ -152,6 +152,10 @@ Once you've mapped your environment, you can save it using the SLAM Toolbox plug
 ros2 run nav2_map_server map_saver_cli -f ~/my_map
 ```
 
+## Safety gate
+
+A node that checks every velocity command before it reaches the wheels, with replayable failure tests. See [SAFETY.md](SAFETY.md).
+
 ## TODO
 
 Package is still being worked on, though the core functionality is pretty much done, I will be adding some more sensors and functionalities soon.
