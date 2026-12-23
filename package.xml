@@ -3,9 +3,9 @@
 <package format="3">
   <name>diff_drive_robot</name>
   <version>0.0.0</version>
-  <description>TODO: Package description</description>
+  <description>Differential drive robot with a pre-motion safety gate</description>
   <maintainer email="adoojonathan412@gmail.com">adoodevv</maintainer>
-  <license>TODO: License declaration</license>
+  <license>MIT</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
   <buildtool_depend>ament_cmake_python</buildtool_depend>

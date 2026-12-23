@@ -20,7 +20,7 @@ install(
 ament_python_install_package(diff_drive_safety)
 
 install(
-  PROGRAMS scripts/safety_gate_node.py scripts/gate_watchdog_node.py
+  PROGRAMS scripts/safety_gate_node.py scripts/gate_watchdog_node.py scripts/demo.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

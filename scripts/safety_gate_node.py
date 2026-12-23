@@ -12,6 +12,7 @@ from dataclasses import fields
 import rclpy
 from diff_drive_safety.gate import GateConfig, SafetyGate
 from geometry_msgs.msg import Twist
+from rclpy.clock import Clock, ClockType
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
@@ -42,7 +43,8 @@ class SafetyGateNode(Node):
             lambda m: self.gate.update_human(m.linear.x, m.angular.z, self.now()), 1)
         self.create_service(Trigger, 'safety/stop', self.on_stop)
         self.create_service(Trigger, 'safety/reset', self.on_reset)
-        self.create_timer(1.0 / rate, self.tick)
+        # Steady clock: the heartbeat must not slow down when simulation time does.
+        self.create_timer(1.0 / rate, self.tick, clock=Clock(clock_type=ClockType.STEADY_TIME))
         self.get_logger().info('Stopped. Call /safety/reset to arm.')
 
     def now(self):

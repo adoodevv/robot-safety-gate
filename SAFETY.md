@@ -31,6 +31,8 @@ ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -r cmd_vel:=cmd_
 ros2 topic pub -r 10 /cmd_vel_auto geometry_msgs/msg/Twist '{linear: {x: 0.4}}'
 ```
 
+`ros2 run diff_drive_robot demo.py` plays the whole sequence against a fresh launch.
+
 `/safety/stop` is a software stop, not a substitute for a hardware emergency stop.
 
 ## Replay the tests (numpy only, no ROS needed)
