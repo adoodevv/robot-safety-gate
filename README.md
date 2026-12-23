@@ -5,6 +5,8 @@ the robot when a move is unsafe, and hands control to a person.**
 
 ![Demo: stop, human takeover and gate crash](assets/demo.gif)
 
+*The orange cylinder stands in for a person. Gazebo ran at about 13% of real-time speed, so parts are sped up as labelled.*
+
 Home robots such as vacuums and mowers share a floor with people, and a late stop does
 not undo a collision. This gate sits between the planner and the motors, so an unsafe
 command is never released. It is shown on a simulated vacuum-sized robot with a 2D lidar.
