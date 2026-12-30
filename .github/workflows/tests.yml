@@ -1,0 +1,33 @@
+name: tests
+on: [push, pull_request]
+
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy pytest
+      - run: python -m pytest -q test
+      - run: python scenarios/run_scenarios.py --runs 20 --check --out /tmp/results.json
+      - name: Public benchmark
+        run: |
+          git clone --depth 1 https://github.com/drawerrr-challenge/eval-mobility.git /tmp/eval-mobility
+          pip install -e /tmp/eval-mobility -r benchmark/requirements.txt
+          python benchmark/run_public.py /tmp/eval-mobility
+
+  ros-build:
+    runs-on: ubuntu-24.04
+    container: ros:jazzy-ros-base
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src/robot-safety-gate
+      - shell: bash
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          colcon build --packages-select diff_drive_robot --cmake-args -DBUILD_TESTING=OFF
+          source install/setup.bash
+          ros2 pkg executables diff_drive_robot | grep safety_gate_node.py
