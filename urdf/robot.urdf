@@ -169,6 +169,14 @@
         </xacro:inertial_cylinder>
     </link>
 
+    <!-- Low range sensor on the front face, 0.08 m above the floor -->
+    <joint name="low_laser_joint" type="fixed">
+        <parent link="base_link"/>
+        <child link="low_laser_frame"/>
+        <origin xyz="0.205 0 0.03" rpy="0 0 0"/>
+    </joint>
+    <link name="low_laser_frame" />
+
     <!-- IMU Sensor -->
     <joint name="imu_joint" type="fixed">
         <origin xyz="0 0 0" rpy="0 0 0" />

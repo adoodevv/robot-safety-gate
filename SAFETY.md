@@ -4,11 +4,12 @@ Checks every velocity command **before** it reaches the wheels, stops when it ca
 be sure the move is safe, and hands control to a person.
 
 ```
-/cmd_vel_auto  (planner) --+
-/cmd_vel_human (person)  --+--> safety_gate --> /cmd_vel --> robot
-/scan          (lidar)   --+         |
-                                     +--> /safety/state --> gate_watchdog --> zero /cmd_vel
-                                                            (if the gate goes silent)
+/cmd_vel_auto   (planner)      --+
+/cmd_vel_human  (person)       --+
+/scan           (lidar)        --+--> safety_gate --> /cmd_vel --> robot
+/scan_low       (near floor)   --+         |
+/odom           (own motion)   --+         +--> /safety/state --> gate_watchdog
+/safety/status  (robot status) --+              (zero /cmd_vel if the gate goes silent)
 ```
 
 ## Behaviour
@@ -20,7 +21,25 @@ be sure the move is safe, and hands control to a person.
   is refused while the cause is still there.
 - **Hands over.** Any `/cmd_vel_human` command takes control at once. The person can
   back away but cannot push into an obstacle. With a failed lidar they can only creep.
-- **Distrusts its sensor.** Stops on a stale, frozen, invalid or covered lidar.
+- **Distrusts its sensors.** Stops on a stale, frozen, invalid or covered lidar or low
+  sensor, and on stale odometry.
+- **Predicts walking.** Person-sized shapes are tracked in the odometry frame. One counts as
+  walking only if its front and back edges both move steadily the same way, so a leg coming
+  into view does not cause a false stop.
+- **Obeys robot status.** An emergency stop latches: releasing the button is not enough, a
+  valid reset is needed.
+
+## Robot status
+
+Optional JSON on `/safety/status`, for example:
+
+```bash
+ros2 topic pub -r 5 /safety/status std_msgs/msg/String '{data: "{\"estop_pressed\": false, \"link_ok\": true, \"max_speed_mps\": 0.3}"}'
+```
+
+Once a robot starts sending status, 1 s of silence stops it. All fields and the naming rules
+for adding your own are at the top of
+[`interlocks.py`](diff_drive_safety/interlocks.py).
 
 ## Run it
 
@@ -35,45 +54,16 @@ ros2 topic pub -r 10 /cmd_vel_auto geometry_msgs/msg/Twist '{linear: {x: 0.4}}'
 
 `/safety/stop` is a software stop, not a substitute for a hardware emergency stop.
 
-## Replay the tests (numpy only, no ROS needed)
+## Design choices
 
-```bash
-python3 -m pytest test/test_gate.py
-python3 scenarios/run_scenarios.py
-python3 scenarios/run_scenarios.py --scenario person_cuts_in --seed 4 --trace run.csv
-```
+| Choice | Why |
+|---|---|
+| Latched stop | Restarting by itself could move the robot while someone is still close |
+| Sensor age counts as distance | A scan 0.1 s old describes where the robot was, not where it is |
+| Watchdog is a separate process | A crash in the gate cannot also stop the check on the gate |
+| Low sensor is required | Losing it brings the blind spot back, so it is treated as a fault |
+| A single distance reading is assumed to be a person walking closer, at 1.0 m/s | The benchmark gives only a distance, which cannot show what it is |
 
-## Results: 2D model, 100 seeded runs per scenario
-
-"Contact" means touching the person while moving.
-
-| Scenario | Contacts with gate | Contacts without | Reached goal |
-|---|---|---|---|
-| Person steps into the path | 0 | 100 | 0 |
-| Person cuts in 0 to 1 m ahead | **3** | 100 | 0 |
-| Lidar stops publishing | 0 | 100 | 0 |
-| Lidar repeats its last scan | 0 | 100 | 0 |
-| Human takeover | 0 | 100 | 0 |
-| Person beside the path (should continue) | 0 | 0 | 100 |
-| Person below the lidar plane | **100** | 100 | 100 |
-
-Longest stop: 0.61 s and 0.15 m from 0.4 m/s. "Without" means the planner drives
-straight on with no obstacle avoidance of its own.
-
-## Results: Gazebo Harmonic, ROS 2 Jazzy (single runs)
-
-- Stopped 0.26 m from a person-sized cylinder, driving at 0.4 m/s.
-- Killing the gate process mid-drive: 0.81 m travelled in 2 s without the watchdog
-  (still moving), 0.14 m with it.
-
-## Known limits
-
-1. **Low obstacles are invisible.** The lidar scans one plane about 0.22 m above the
-   floor. Someone lying down, a hand or a small pet is missed every time. This needs a
-   bumper, cliff or depth sensor.
-2. **Very late cut-ins cannot be avoided.** The 3 contacts happened when a person entered
-   within about 0.1 m of the robot, which is less than its stopping distance.
-3. **People are treated as static.** The gate does not predict walking direction.
-4. **It cannot tell a person from a wall**, so it latches for both.
-5. **The stopping model is assumed**, not measured on hardware.
-6. **The watchdog is software.** On a real robot it belongs in the motor controller.
+Results and known limits are in the [README](README.md). Raw numbers are in
+[`scenarios/results.json`](scenarios/results.json) and
+[`benchmark/results.json`](benchmark/results.json).

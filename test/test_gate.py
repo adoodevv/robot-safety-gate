@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
-from diff_drive_safety.gate import AUTO, HUMAN, STOPPED, SafetyGate  # noqa: E402
+from diff_drive_safety.gate import AUTO, HUMAN, STOPPED, GateConfig, SafetyGate  # noqa: E402
 
 N = 720
 INC = 2 * math.pi / N
@@ -177,3 +177,83 @@ def test_human_only_creeps_when_lidar_is_dead():
     g.update_human(0.5, 0.0, 1.0)
     d = g.step(1.0)
     assert d.v == pytest.approx(0.1) and d.reason == 'human_creep:scan_stale'
+
+
+def low_scan(gate, t, distance=None):
+    r = np.full(181, np.inf)
+    if distance:
+        r[80:101] = distance + rng.normal(0, 0.002, 21)
+    gate.update_low_scan(r, -1.5, 3.0 / 180, 0.03, 3.0, t)
+
+
+def with_low(distance=None):
+    g = SafetyGate(GateConfig(require_low=True))
+    scan(g, 0.0)
+    low_scan(g, 0.0, distance)
+    return g
+
+
+def test_low_sensor_sees_what_the_lidar_misses():
+    g = with_low(0.25)
+    assert g.reset(0.0)[0]
+    g.update_auto(0.4, 0.0, 0.0)
+    assert g.step(0.0).reason == 'low_obstacle_in_path'
+
+
+def test_no_driving_without_required_low_sensor():
+    g = SafetyGate(GateConfig(require_low=True))
+    scan(g, 0.0)
+    assert g.reset(0.0) == (False, 'refused: no_low_scan')
+
+
+def test_low_sensor_dropout_stops():
+    g = with_low()
+    g.reset(0.0)
+    for i in range(1, 6):
+        scan(g, i * 0.1)
+        g.update_auto(0.3, 0.0, i * 0.1)
+        d = g.step(i * 0.1)
+    assert d.reason == 'low_scan_stale'
+
+
+def walk(gate, position, steps=6):
+    for i in range(steps):
+        t = i * 0.1
+        gate.update_odom(0.0, 0.0, 0.0, 0.0, 0.0, t)
+        scan(gate, t, [(*position(t), 0.06)])
+    return t
+
+
+def test_person_walking_into_path_stops_it_early():
+    g = SafetyGate()
+    t = walk(g, lambda t: (0.55, 1.35 - 1.4 * t))      # still 0.65 m to the side
+    assert g.reset(t)[0]
+    g.update_auto(0.4, 0.0, t)
+    assert g.step(t).reason == 'person_approaching'
+
+
+def test_person_walking_away_does_not():
+    g = SafetyGate()
+    t = walk(g, lambda t: (0.55, 0.45 + 1.0 * t))
+    assert g.reset(t)[0]
+    g.update_auto(0.4, 0.0, t)
+    assert g.step(t).v == 0.4
+
+
+def test_estop_also_stops_the_human():
+    g = armed()
+    g.update_status({'estop_pressed': True})
+    g.update_human(0.1, 0.0, 0.0)
+    assert g.step(0.0).v == 0.0
+    g.update_status({'estop_pressed': False})
+    assert g.reset(0.0) == (False, 'refused: estop')
+    g.update_status({'estop_reset_valid': True})
+    scan(g, 0.6)
+    assert g.reset(0.6)[0]
+
+
+def test_stale_odometry_stops():
+    g = armed()
+    g.update_odom(0.0, 0.0, 0.0, 0.0, 0.0, -1.0)
+    g.update_auto(0.3, 0.0, 0.0)
+    assert g.step(0.0).reason == 'odom_stale'

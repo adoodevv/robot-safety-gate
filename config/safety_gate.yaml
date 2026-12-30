@@ -10,4 +10,5 @@ safety_gate:
     ang_decel: 3.0
     latency: 0.15
     scan_timeout: 0.35
+    require_low: true   # no driving without the sensor near the floor
     cmd_timeout: 0.5
