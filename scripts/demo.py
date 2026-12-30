@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One-take demo: stop for a person, human takeover, then a crash of the gate itself.
+"""One-take demo: stop and resume, human takeover, then a crash of the gate itself.
 
 Start `ros2 launch diff_drive_robot safety.launch.py` first, then run
 `ros2 run diff_drive_robot demo.py`. Relaunch before running it again, because the
@@ -74,7 +74,7 @@ class Demo(Node):
         self.need(future.done() and future.result().success, 'the gate refused to arm')
 
     def stopped(self):
-        return self.state['mode'] == 'STOPPED' and abs(self.v) < 0.01
+        return self.state['mode'] in ('STOPPED', 'PAUSED') and abs(self.v) < 0.01
 
 
 def title(text):
@@ -83,6 +83,23 @@ def title(text):
 
 def result(text):
     print(f'  \033[1;32m{text}\033[0m', flush=True)
+
+
+def add_person(x, on_floor=False):
+    pose = ['-z', '0.09', '-R', '1.5708'] if on_floor else ['-z', '0.85']
+    subprocess.run(['ros2', 'run', 'ros_gz_sim', 'create', '-name', 'person', '-x', str(x),
+                    *pose, '-string', LYING if on_floor else PERSON],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+
+
+def remove_person():
+    listed = subprocess.run(['gz', 'service', '-l'], capture_output=True, text=True, timeout=30)
+    service = next(s for s in listed.stdout.split()
+                   if s.startswith('/world/') and s.endswith('/remove'))
+    subprocess.run(['gz', 'service', '-s', service, '--reqtype', 'gz.msgs.Entity',
+                    '--reptype', 'gz.msgs.Boolean', '--timeout', '5000',
+                    '--req', 'name: "person", type: MODEL'],
+                   stdout=subprocess.DEVNULL, timeout=30)
 
 
 def lying(d):
@@ -101,10 +118,7 @@ def main():
     d = Demo()
     d.need(d.run(20, until=lambda: d.x is not None and d.state), 'no robot data')
     d.need(abs(d.x) < 0.1 and d.state['mode'] == 'STOPPED', 'the robot is not at the start')
-    pose = ['-z', '0.09', '-R', '1.5708'] if on_floor else ['-z', '0.85']
-    subprocess.run(['ros2', 'run', 'ros_gz_sim', 'create', '-name', 'person', '-x',
-                    str(PERSON_X), *pose, '-string', LYING if on_floor else PERSON],
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+    add_person(PERSON_X, on_floor)
     d.run(3)
     if on_floor:
         lying(d)
@@ -117,6 +131,14 @@ def main():
     result(f'STOPPED {gap:.2f} m away: {d.state["reason"]}')
     d.run(3, d.auto, 0.4)
     result('Planner still says go. Robot stays stopped.')
+    remove_person()
+    d.need(d.run(20, d.auto, 0.4, lambda: d.v > 0.05), 'it did not resume')
+    result('The person left. Robot resumes by itself.')
+    d.run(20, d.auto, 0.4, lambda: d.x > 2.0)
+    d.run(1)
+    add_person(PERSON_X + 1.2)
+    d.run(2)
+    d.need(d.run(60, d.auto, 0.4, d.stopped), 'it never stopped')
 
     title('2. A person takes over and pushes forward')
     x = d.x
@@ -124,14 +146,14 @@ def main():
     result(f'BLOCKED: {d.state["reason"]} (moved {abs(d.x - x):.2f} m)')
 
     title('3. The person backs the robot away')
-    d.need(d.run(60, d.human, -0.2, lambda: d.x < 0.6), 'it did not back away')
+    d.need(d.run(60, d.human, -0.2, lambda: d.x < 1.8), 'it did not back away')
     d.need(d.run(10, until=d.stopped), 'it did not stop after the takeover')
     d.run(2, d.auto, 0.4)
     result('Planner is ignored until someone resets the gate.')
 
     title('4. The safety gate itself crashes while driving')
     d.reset()
-    d.need(d.run(30, d.auto, 0.4, lambda: d.x > 1.1), 'it did not drive')
+    d.need(d.run(30, d.auto, 0.4, lambda: d.x > 2.3), 'it did not drive')
     subprocess.run(['pkill', '-9', '-f', 'safety_gate_node.py'])
     x = d.x
     print('  gate killed', flush=True)

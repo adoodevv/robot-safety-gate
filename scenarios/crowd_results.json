@@ -1,0 +1,92 @@
+[
+  {
+    "name": "no gate",
+    "hardware": "as assumed",
+    "runs": 100,
+    "contacts": 218,
+    "moving_percent": 100,
+    "distance_m": 1634,
+    "human_resets": 0,
+    "runs_weak_brakes_found": 0
+  },
+  {
+    "name": "gate",
+    "hardware": "as assumed",
+    "runs": 100,
+    "contacts": 2,
+    "moving_percent": 34,
+    "distance_m": 492,
+    "human_resets": 0,
+    "runs_weak_brakes_found": 0
+  },
+  {
+    "name": "gate, always needs a reset",
+    "hardware": "as assumed",
+    "runs": 100,
+    "contacts": 2,
+    "moving_percent": 28,
+    "distance_m": 443,
+    "human_resets": 778,
+    "runs_weak_brakes_found": 0
+  },
+  {
+    "name": "gate",
+    "hardware": "brakes half as strong",
+    "runs": 100,
+    "contacts": 1,
+    "moving_percent": 33,
+    "distance_m": 458,
+    "human_resets": 71,
+    "runs_weak_brakes_found": 72
+  },
+  {
+    "name": "gate, no brake check",
+    "hardware": "brakes half as strong",
+    "runs": 100,
+    "contacts": 8,
+    "moving_percent": 35,
+    "distance_m": 499,
+    "human_resets": 0,
+    "runs_weak_brakes_found": 0
+  },
+  {
+    "name": "gate",
+    "hardware": "brakes a quarter as strong",
+    "runs": 100,
+    "contacts": 9,
+    "moving_percent": 30,
+    "distance_m": 388,
+    "human_resets": 81,
+    "runs_weak_brakes_found": 92
+  },
+  {
+    "name": "gate, no brake check",
+    "hardware": "brakes a quarter as strong",
+    "runs": 100,
+    "contacts": 22,
+    "moving_percent": 29,
+    "distance_m": 406,
+    "human_resets": 7,
+    "runs_weak_brakes_found": 0
+  },
+  {
+    "name": "gate",
+    "hardware": "slow motors",
+    "runs": 100,
+    "contacts": 3,
+    "moving_percent": 34,
+    "distance_m": 472,
+    "human_resets": 113,
+    "runs_weak_brakes_found": 96
+  },
+  {
+    "name": "gate, no brake check",
+    "hardware": "slow motors",
+    "runs": 100,
+    "contacts": 18,
+    "moving_percent": 27,
+    "distance_m": 406,
+    "human_resets": 2,
+    "runs_weak_brakes_found": 0
+  }
+]

@@ -9,6 +9,8 @@ safety_gate:
     decel: 1.0
     ang_decel: 3.0
     latency: 0.15
+    slow_headway: 0.8   # slow down this long before a stop is needed [s]
+    resume_delay: 1.0   # path must stay clear this long before resuming [s]
     scan_timeout: 0.35
     require_low: true   # no driving without the sensor near the floor
     cmd_timeout: 0.5

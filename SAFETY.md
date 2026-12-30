@@ -17,8 +17,15 @@ be sure the move is safe, and hands control to a person.
 - **Starts stopped.** A person arms it with `/safety/reset`.
 - **Looks ahead.** Sweeps the robot's footprint along the commanded arc for the
   distance it needs to stop, including lidar age and command delay.
-- **Latches.** After a stop, planner commands are ignored until `/safety/reset`, which
-  is refused while the cause is still there.
+- **Slows, pauses, resumes.** It picks the fastest share of the command (100, 75, 50 or 25%)
+  that leaves 0.8 s to spare. If even that is unsafe it pauses, and resumes once the path has
+  stayed clear for 1 s.
+- **Latches for faults.** After a sensor, brake, command or emergency-stop fault, or a human
+  takeover, planner commands are ignored until `/safety/reset`, which is refused while the
+  cause is still there or the robot is still moving.
+- **Measures its brakes.** Once recent commands have had time to take effect, a robot still
+  going faster than all of them must be slowing at least 70% as hard as assumed. If not, it
+  stops, and after a reset uses 90% of the braking it measured.
 - **Hands over.** Any `/cmd_vel_human` command takes control at once. The person can
   back away but cannot push into an obstacle. With a failed lidar they can only creep.
 - **Distrusts its sensors.** Stops on a stale, frozen, invalid or covered lidar or low
@@ -58,7 +65,8 @@ ros2 topic pub -r 10 /cmd_vel_auto geometry_msgs/msg/Twist '{linear: {x: 0.4}}'
 
 | Choice | Why |
 |---|---|
-| Latched stop | Restarting by itself could move the robot while someone is still close |
+| Pause for obstacles, latch for faults | A robot that needs a reset for every passer-by gets its safety switched off. A fault will not clear by waiting |
+| 1 s of clear path before resuming | Someone stepping out of view for a moment does not restart it |
 | Sensor age counts as distance | A scan 0.1 s old describes where the robot was, not where it is |
 | Watchdog is a separate process | A crash in the gate cannot also stop the check on the gate |
 | Low sensor is required | Losing it brings the blind spot back, so it is treated as a fault |

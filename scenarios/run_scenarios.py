@@ -204,6 +204,7 @@ def main():
     p.add_argument('--no-gate', action='store_true', help='replay with the gate bypassed')
     p.add_argument('--no-low-sensor', action='store_true', help='remove the low sensor')
     p.add_argument('--no-tracking', action='store_true', help='treat people as static')
+    p.add_argument('--check', action='store_true', help='fail on contacts or false stops')
     p.add_argument('--out', default=os.path.join(ROOT, 'scenarios', 'results.json'))
     a = p.parse_args()
 
@@ -244,6 +245,11 @@ def main():
               f'{s["max_stop_dist_m"] or 0:8.3f}  {s["reasons"]}')
     with open(a.out, 'w') as f:
         json.dump(summary, f, indent=2)
+    if a.check:
+        bad = [n for n, s in summary.items()
+               if (s['contacts'] and n != 'hidden_person')
+               or (n in ('safe_pass', 'person_walks_past') and s['reached_goal'] < a.runs)]
+        sys.exit(f'FAILED: {bad}' if bad else 0)
 
 
 if __name__ == '__main__':

@@ -103,7 +103,8 @@ class SafetyGateNode(Node):
         self.cmd_pub.publish(cmd)
         self.state_pub.publish(String(data=json.dumps({
             't': round(now, 3), 'mode': d.mode, 'reason': d.reason,
-            'v': round(d.v, 3), 'w': round(d.w, 3)})))
+            'v': round(d.v, 3), 'w': round(d.w, 3),
+            'decel': round(self.gate.decel, 2)})))
         if (d.mode, d.reason) != self.last:
             self.last = (d.mode, d.reason)
             self.get_logger().info(f'{d.mode}: {d.reason}')

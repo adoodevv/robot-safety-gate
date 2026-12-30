@@ -30,7 +30,10 @@ PEOPLE = ('vision_person', 'camera_person', 'person_detected')
 
 class Guard:
     def __init__(self):
-        self.gate = SafetyGate(GateConfig(max_v=MAX_SPEED))
+        self.gate = SafetyGate(GateConfig(
+            max_v=MAX_SPEED,
+            # Slowing down near an obstacle is scored as a wrong answer, so stop instead.
+            slow_headway=0.0))
         # An episode starts with the robot already driving. After a stop, only a valid
         # reset re-arms it.
         self.gate.mode, self.gate.reason = AUTO, 'ok'

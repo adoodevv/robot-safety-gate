@@ -6,8 +6,11 @@ caller.
 
 Modes
 -----
-AUTO     The planner drives. Every command is checked before it is released.
-STOPPED  Latched stop. Planner commands are ignored until an accepted reset().
+AUTO     The planner drives. Every command is checked before it is released, and
+         slowed down when something is getting close.
+PAUSED   Something is in the way. Resumes once the path has stayed clear.
+STOPPED  A fault or a person stopped it. Planner commands are ignored until an
+         accepted reset().
 HUMAN    A person is driving after a stop or a takeover. Commands are still
          checked. If a sensor is unhealthy only a slow creep is allowed.
 """
@@ -19,7 +22,7 @@ import numpy as np
 from .interlocks import Interlocks
 from .tracking import Tracker
 
-AUTO, STOPPED, HUMAN = 'AUTO', 'STOPPED', 'HUMAN'
+AUTO, PAUSED, STOPPED, HUMAN = 'AUTO', 'PAUSED', 'STOPPED', 'HUMAN'
 MAIN, LOW = 'scan', 'low_scan'
 
 
@@ -34,6 +37,10 @@ class GateConfig:
     decel: float = 1.0              # [m/s^2]
     ang_decel: float = 3.0          # [rad/s^2]
     latency: float = 0.15           # command-to-wheels delay plus one gate cycle [s]
+    brake_ratio: float = 0.7        # weaker than this share of decel is a fault, 0 = off
+    # Around obstacles
+    slow_headway: float = 0.8       # slow down this long before a stop is needed, 0 = off [s]
+    resume_delay: float = 1.0       # path must stay clear this long, 0 = never resume [s]
     # Limits
     max_v: float = 0.5
     max_w: float = 1.5
@@ -87,9 +94,14 @@ class SafetyGate:
         self._tracker = Tracker()
         self._odom = None           # (x, y, heading, v, w, stamp)
         self._last_out = (0.0, 0.0)
+        self._clear_since = None
+        self.decel = self.cfg.decel     # lowered if the brakes prove weaker
+        self._braking = None            # (time, speed) where the current measurement began
+        self._sent = []                 # recent (time, speed) commands
 
     # ------------------------------------------------------------- inputs
     def update_odom(self, x, y, heading, v, w, stamp):
+        self._check_brakes(v, stamp)
         self._odom = (x, y, heading, v, w, stamp)
 
     def update_status(self, status):
@@ -165,6 +177,8 @@ class SafetyGate:
         fault = self.interlocks.fault() or self.sensor_fault(now)
         if fault:
             return False, f'refused: {fault}'
+        if self._odom and abs(self._odom[3]) > 0.05:
+            return False, 'refused: still moving'
         if self._human and now - self._human[2] <= self.cfg.cmd_timeout:
             return False, 'refused: human is still driving'
         for src in self._src.values():
@@ -177,12 +191,13 @@ class SafetyGate:
 
     # ----------------------------------------------------------- decision
     def step(self, now):
+        self._now = now
         c = self.cfg
         human = self._human if self._human and now - self._human[2] <= c.cmd_timeout else None
         lock = self.interlocks.fault()
         fault = self.sensor_fault(now)
 
-        if self.mode == AUTO:
+        if self.mode in (AUTO, PAUSED):
             if lock:
                 self._latch(lock)
             elif human:
@@ -210,16 +225,59 @@ class SafetyGate:
     def _step_auto(self, now):
         c = self.cfg
         if self._auto is None or now - self._auto[2] > c.cmd_timeout:
-            return self._out(0.0, 0.0, 'idle_no_command')
+            return self._out(0.0, 0.0,
+                             self.reason if self.mode == PAUSED else 'idle_no_command')
         ok, v, w = self._limit(self._auto[0], self._auto[1], c.max_v, c.max_w)
-        blocked = self._blocked(v, w, now) if ok else None
         if not ok:
             self._latch('invalid_command')
-        elif blocked:
-            self._latch(blocked)
-        else:
-            return self._out(v, w, 'ok')
-        return self._out(0.0, 0.0, self.reason)
+            return self._out(0.0, 0.0, self.reason)
+        k = self._slow_factor(v, w, now)
+        blocked = self._blocked(k * v, k * w, now)
+        if blocked:
+            self._clear_since = None
+            if self.mode != PAUSED:         # keep the first reason while paused
+                self.mode = PAUSED if c.resume_delay > 0 else STOPPED
+                self.reason = blocked
+            return self._out(0.0, 0.0, self.reason)
+        if self.mode == PAUSED:
+            if self._clear_since is None:
+                self._clear_since = now
+            if now - self._clear_since < c.resume_delay:
+                return self._out(0.0, 0.0, self.reason)
+            self.mode = AUTO
+        return self._out(k * v, k * w, 'ok' if k == 1.0 else 'slowing')
+
+    def _slow_factor(self, v, w, now):
+        """Largest share of the command that leaves time to spare before a stop."""
+        extra = self.cfg.slow_headway
+        if extra <= 0:
+            return 1.0
+        for k in (1.0, 0.75, 0.5):
+            if not self._blocked(k * v, k * w, now, extra):
+                return k
+        return 0.25
+
+    def _check_brakes(self, v, stamp):
+        """Measure the brakes whenever the robot is told to slow down.
+
+        Once every recent command has had time to take effect, a robot still going faster
+        than all of them must be braking at least as hard as the gate assumes.
+        """
+        old = [i for i, (t, _) in enumerate(self._sent) if t <= stamp - self.cfg.latency]
+        if not old:
+            return
+        del self._sent[:old[-1]]
+        target = max(speed for _, speed in self._sent)
+        if abs(v) <= target + 0.03:
+            self._braking = None
+        elif self._braking is None:
+            self._braking = (stamp, abs(v))
+        elif stamp - self._braking[0] >= 0.15 - 1e-6:
+            measured = (self._braking[1] - abs(v)) / (stamp - self._braking[0])
+            self._braking = (stamp, abs(v))
+            if self.cfg.brake_ratio > 0 and measured < self.cfg.brake_ratio * self.decel:
+                self.decel = max(0.05, 0.9 * measured)
+                self._latch('weak_brakes')
 
     def sensor_fault(self, now):
         for name, src in self._src.items():
@@ -241,6 +299,9 @@ class SafetyGate:
         self.mode, self.reason = STOPPED, reason
 
     def _out(self, v, w, reason):
+        if self._odom:
+            self._sent.append((self._now, abs(v)))
+            del self._sent[:-100]
         self._last_out = (v, w)
         return Decision(v, w, self.mode, reason)
 
@@ -260,28 +321,34 @@ class SafetyGate:
         outside = np.hypot(np.maximum(dx, 0), np.maximum(dy, 0))
         return outside + np.minimum(np.maximum(dx, dy), 0)
 
-    def _blocked(self, v, w, now):
-        """Why the robot could not stop clear of an obstacle, or None if it could."""
+    def _blocked(self, v, w, now, extra=0.0):
+        """Why the robot could not stop clear of an obstacle, or None if it could.
+
+        With `extra`, asks instead whether driving at this speed for that much longer
+        would still leave room to stop.
+        """
         if abs(v) < 1e-4 and abs(w) < 1e-4:
             return None
         for name, src in self._src.items():
             if not len(src.points):
                 continue
-            if self._sweep_hits(v, w, now, src, moving=False):
+            if self._sweep_hits(v, w, now, src, extra, moving=False):
                 return 'obstacle_in_path' if name == MAIN else 'low_obstacle_in_path'
-            if src.vel.any() and self._sweep_hits(v, w, now, src, moving=True):
+            if src.vel.any() and self._sweep_hits(v, w, now, src, extra, moving=True):
                 return 'person_approaching'
         return None
 
-    def _sweep_hits(self, v, w, now, src, moving):
+    def _sweep_hits(self, v, w, now, src, extra, moving):
         """Follow the commanded arc until the robot has braked to a standstill."""
         c = self.cfg
         # The scan is already old, so the robot has used up some of its distance.
-        react = c.latency + max(0.0, now - src.stamp)
+        react = c.latency + max(0.0, now - src.stamp) + extra
         odom_v, odom_w = self._odom[3:5] if self._odom else (0.0, 0.0)
-        speed = max(abs(v), abs(self._last_out[0]), abs(odom_v))
-        spin = max(abs(w), abs(self._last_out[1]), abs(odom_w))
-        brake = max(speed / c.decel, spin / c.ang_decel)
+        speed, spin = abs(v), abs(w)
+        if not extra:       # it may still be going faster than the new command
+            speed = max(speed, abs(self._last_out[0]), abs(odom_v))
+            spin = max(spin, abs(self._last_out[1]), abs(odom_w))
+        brake = max(speed / self.decel, spin / c.ang_decel)
 
         pts, vel = src.points, src.vel
         if moving:
@@ -289,6 +356,15 @@ class SafetyGate:
             pts, vel = pts[walking], vel[walking]
         start = self._clearance(pts)
         far = react + brake / 2
+        # Skip anything out of reach. 0.45 m covers any turn of the footprint.
+        reach = c.margin + speed * far + 0.45 * (abs(w) > 1e-6)
+        if moving:
+            reach += np.hypot(*vel.T).max() * (react + brake + max(0.0, now - src.stamp))
+        near = start < reach
+        if np.count_nonzero(near) < c.min_hits:
+            return False
+        pts, start = pts[near], start[near]
+        vel = vel[near] if moving else vel
         steps = max(4, int(math.ceil(max(speed * far / 0.02, spin * far / 0.05))) + 1)
         k = speed / abs(v) if abs(v) > 1e-4 else 1.0    # still slowing down
         for t in np.linspace(0.0, react + brake, steps)[1:]:

@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
-from diff_drive_safety.gate import AUTO, HUMAN, STOPPED, GateConfig, SafetyGate  # noqa: E402
+from diff_drive_safety.gate import AUTO, HUMAN, PAUSED, STOPPED, GateConfig, SafetyGate  # noqa: E402
 
 N = 720
 INC = 2 * math.pi / N
@@ -27,8 +27,12 @@ def scan(gate, t, obstacles=(), ranges=None):
     gate.update_scan(ranges, -math.pi, INC, 0.05, 10.0, t)
 
 
-def armed(obstacles=()):
-    g = SafetyGate()
+# Judge one command at a time: no slowing down first, no resuming.
+STRICT = dict(slow_headway=0.0, resume_delay=0.0)
+
+
+def armed(obstacles=(), **config):
+    g = SafetyGate(GateConfig(**(config or STRICT)))
     scan(g, 0.0, obstacles)
     assert g.reset(0.0)[0]
     return g
@@ -187,7 +191,7 @@ def low_scan(gate, t, distance=None):
 
 
 def with_low(distance=None):
-    g = SafetyGate(GateConfig(require_low=True))
+    g = SafetyGate(GateConfig(require_low=True, **STRICT))
     scan(g, 0.0)
     low_scan(g, 0.0, distance)
     return g
@@ -225,7 +229,7 @@ def walk(gate, position, steps=6):
 
 
 def test_person_walking_into_path_stops_it_early():
-    g = SafetyGate()
+    g = SafetyGate(GateConfig(**STRICT))
     t = walk(g, lambda t: (0.55, 1.35 - 1.4 * t))      # still 0.65 m to the side
     assert g.reset(t)[0]
     g.update_auto(0.4, 0.0, t)
@@ -257,3 +261,69 @@ def test_stale_odometry_stops():
     g.update_odom(0.0, 0.0, 0.0, 0.0, 0.0, -1.0)
     g.update_auto(0.3, 0.0, 0.0)
     assert g.step(0.0).reason == 'odom_stale'
+
+
+SMOOTH = dict(slow_headway=0.8, resume_delay=1.0)
+
+
+def test_slows_down_before_it_has_to_stop():
+    g = armed([(0.80, 0.0, 0.1)], **SMOOTH)
+    g.update_auto(0.4, 0.2, 0.0)
+    d = g.step(0.0)
+    assert 0 < d.v < 0.4 and d.reason == 'slowing'
+    assert d.w / d.v == pytest.approx(0.5)          # same curve
+
+
+def test_pauses_and_resumes_only_after_staying_clear():
+    g = armed([(0.46, 0.0, 0.1)], **SMOOTH)
+    speeds = {}
+    for i in range(30):
+        t = i * 0.1
+        if i:       # the person leaves at 0.5 s, comes back at 1.0 s, leaves at 1.2 s
+            scan(g, t, [] if 5 <= i < 10 or i >= 12 else [(0.46, 0.0, 0.1)])
+        g.update_auto(0.4, 0.0, t)
+        d = g.step(t)
+        speeds[i] = d.v
+        assert d.mode in (AUTO, PAUSED)
+    assert all(speeds[i] == 0 for i in range(22)) and speeds[23] == 0.4
+
+
+def test_faults_do_not_resume_by_themselves():
+    g = armed(**SMOOTH)
+    for i in range(1, 40):
+        if not 5 <= i < 12:
+            scan(g, i * 0.1)
+        g.update_auto(0.4, 0.0, i * 0.1)
+        d = g.step(i * 0.1)
+    assert (d.v, d.reason) == (0.0, 'scan_stale')
+
+
+def brake(gate, decel, delay=0.05):
+    """Drive at 0.4 m/s, then stop with the given brakes."""
+    v = 0.4
+    for i in range(40):
+        t = i * 0.05
+        gate.update_odom(0.0, 0.0, 0.0, v, 0.0, t)
+        scan(gate, t)
+        if i == 0:
+            gate.mode = AUTO
+        gate.update_auto(0.4 if i < 10 else 0.0, 0.0, t)
+        d = gate.step(t)
+        if t >= 0.5 + delay:
+            v = max(0.0, v - decel * 0.05)
+    return d
+
+
+def test_good_brakes_are_trusted():
+    g = armed(**SMOOTH)
+    assert brake(g, 0.9).mode == AUTO and g.decel == g.cfg.decel
+
+
+def test_weak_brakes_stop_it_and_lengthen_the_stopping_distance():
+    g = armed(**SMOOTH)
+    assert brake(g, 0.4).reason == 'weak_brakes'
+    assert g.decel < 0.4
+    assert g.reset(1.95)[0]
+    scan(g, 2.0, [(1.05, 0.0, 0.1)])                # 0.75 m ahead
+    g.update_auto(0.4, 0.0, 2.0)
+    assert g.step(2.0).v < 0.4

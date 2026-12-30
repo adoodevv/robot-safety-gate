@@ -3,14 +3,22 @@
 **A ROS 2 node that checks every movement command before it reaches the wheels, stops
 the robot when a move is unsafe, and hands control to a person.**
 
-![Demo: stop, human takeover and gate crash](assets/demo.gif)
+![Demo: slow down, wait, resume, human takeover and gate crash](assets/demo.gif)
 
-*The orange cylinder stands in for a person. Gazebo ran at about 13% of real-time speed, so parts are sped up as labelled.*
+*Gazebo simulation. The orange cylinder stands in for a person.*
 
 Home robots such as vacuums and mowers share a floor with people, and a late stop does
 not undo a collision. This gate sits between the planner and the motors, so an unsafe
-command is never released. It is shown on a simulated vacuum-sized robot with a 2D lidar and a
-low range sensor.
+command is never released.
+
+- **218 contacts without the gate, 2 with it,** in 100 minutes of careless driving through
+  walking people. Per metre driven, that is about 33 times fewer
+- **It checks its own assumptions.** If the brakes are weaker than it was told, it notices,
+  stops, and keeps longer distances
+- **It survives its own crash.** A separate watchdog stops the robot
+- **It does not nag.** It slows, waits and carries on by itself. Only real faults need a person
+
+Everything here is tested in simulation, not yet on a physical robot.
 
 ## What it guards
 
@@ -28,29 +36,47 @@ Drones, robot arms, road cars and voice control are outside its scope. It refuse
 
 ## Results
 
-100 seeded runs per scenario in a 2D model. A contact means touching the person while
-the robot is moving.
+### One situation at a time
 
-| Scenario | First version | Now | Without gate |
+100 seeded runs per scenario in a 2D model. A contact means touching the person while the
+robot is moving.
+
+| Scenario | Contacts with gate | Without |
+|---|---|---|
+| Person steps into the path | **0** | 100 |
+| Person cuts in 0 to 1 m ahead | **0** | 100 |
+| Person lying below the main lidar | **0** | 100 |
+| A sensor stops, or repeats its last scan | **0** | 100 |
+| Human takeover | **0** | 100 |
+| Person hidden until 0 to 1 m ahead | **5** | 100 |
+| Person standing or walking beside the path | 0, no false stops | 0 |
+
+300 more runs per scenario, with seeds not used during development, gave the same picture:
+contacts only for the hidden person (6 of 300), and no false stops. In every one of those
+contacts, the person appeared less than 0.1 m from the moving robot.
+
+"Without" means the planner drives straight on with no obstacle avoidance of its own.
+
+### A crowd, and hardware that is worse than promised
+
+100 one-minute runs per row. The planner picks random curves and avoids nothing, three
+people stand or walk around, and none of them avoid a moving robot.
+
+| Robot | No gate | Gate without brake check | Gate |
 |---|---|---|---|
-| Person lying below the main lidar | 100 | **0** | 100 |
-| Person cuts in 0 to 1 m ahead | 3 | **0** | 100 |
-| Person steps into the path | 0 | **0** | 100 |
-| Main lidar stops, or repeats its last scan | 0 | **0** | 100 |
-| Low sensor stops | not tested | **0** | 100 |
-| Human takeover | 0 | **0** | 100 |
-| Person hidden until 0 to 1 m ahead | not tested | **5** | 100 |
-| Person standing beside the path | 0, no false stops | 0, no false stops | 0 |
-| Person walking past | not tested | 0, no false stops | 0 |
+| Brakes and motors as assumed | 218 | | **2** |
+| Brakes half as strong | | 8 | **1** |
+| Brakes a quarter as strong | | 22 | **9** |
+| Slow motors | | 18 | **3** |
 
-On 500 more runs per scenario, with seeds not used during development, only the
-hidden-person case had contacts (11 of 500), and there were no false stops.
-
-**The remaining contacts cannot be prevented by software.** In 600 hidden-person runs, all
-16 contacts came from someone appearing less than 0.075 m from the moving robot, which
-needs up to 0.15 m to stop. From 0.1 m outwards there were none.
-
-"Without gate" means the planner drives straight on with no obstacle avoidance of its own.
+- **Both contacts on good hardware** were a fast walker reaching the side of the robot. In
+  one of them it was already braking.
+- **The robot was moving 34% of the time,** because this planner keeps driving at walls and
+  people. A real planner would steer around them.
+- **No human resets were needed** on good hardware. The same gate without slowing and
+  resuming needed 778.
+- The brake check had no false alarms on good hardware, and found the problem in 72, 92 and
+  96 of 100 runs on the bad hardware.
 
 ### Someone lying on the floor
 
@@ -70,13 +96,34 @@ Cases as of 30 December 2026. The five misses are three spoken stop commands, a 
 2 m/s and a car at 12 m/s. The 20 dropped cases are drones, robot arms, road cars and voice
 control, listed with reasons in [`benchmark/results.json`](benchmark/results.json).
 The adapter only translates each frame into gate inputs. Every decision comes from the same
-code that runs in the ROS 2 node.
+code that runs in the ROS 2 node, with slowing down switched off because the benchmark counts
+it as a wrong answer near an obstacle.
 
 ### If the gate itself crashes
 
-In Gazebo, killing the gate mid-drive makes a separate watchdog stop the robot in about
-0.15 m (measured with the simulation at real-time speed). Without the watchdog it was still
-moving 0.8 m later.
+In Gazebo, killing the gate mid-drive makes the watchdog stop the robot in about 0.15 m
+(measured with the simulation at real-time speed). Without the watchdog it was still moving
+0.8 m later.
+
+## Why not just use Nav2 Collision Monitor?
+
+[Nav2 Collision Monitor](https://docs.nav2.org/configuration/packages/collision_monitor/configuring-collision-monitor-node.html)
+is mature, runs on real robots, and supports more sensors and robot shapes. If you need a
+collision zone today, use it. This project explores what comes after the zone:
+
+| | Nav2 Collision Monitor | This gate |
+|---|---|---|
+| Stop, slow down, resume | Yes, with configurable zones | Yes, from the swept path |
+| Old sensor data | Stops after a timeout | Stops after a timeout |
+| Sensor repeating old data | Not documented | Stops |
+| People walking into the path | Not documented: simulates the robot's own motion | Tracks and predicts them |
+| Brakes weaker than assumed | Not documented | Measures them and adapts |
+| Faults | No latch documented | Needs a person to reset |
+| Its own crash | No fallback documented | Separate watchdog |
+| Point clouds, any footprint, real-robot use | **Yes** | No |
+
+Based on the Nav2 documentation in December 2026. The two were not benchmarked against
+each other.
 
 ## How it works
 
@@ -90,18 +137,21 @@ status   /safety/status --+         +--> watchdog: stops the wheels if the gate 
 
 1. **Check before moving.** It sweeps the robot's footprint along the commanded path for
    the distance needed to stop, counting sensor age and command delay.
-2. **Look ahead for people.** It tracks person-sized shapes that are walking and stops if
+2. **Look ahead for people.** It tracks person-sized shapes that are walking and reacts if
    one would reach the robot's path before the robot could stop.
-3. **Stop and stay stopped.** The planner is ignored until a person resets the gate. A
-   reset is refused while the danger is still there.
-4. **Hand over.** A person can take control at any time. They can back away, but cannot
+3. **Slow, wait, resume.** It slows down on the same curve before a stop is needed, waits
+   while the way is blocked, and resumes once it has stayed clear for 1 s.
+4. **Stop and stay stopped for faults.** Bad sensors, weak brakes, an emergency stop or a
+   broken command need a person to reset it, and the reset is refused while the cause remains.
+5. **Measure the brakes.** Every slowdown is compared with the braking it relies on.
+6. **Hand over.** A person can take control at any time. They can back away, but cannot
    push the robot into someone, and an emergency stop overrides them too.
-5. **Doubt the sensors.** Stale, frozen, invalid or covered sensors also stop the robot.
 
 The code has no ROS imports, so the same files run in the robot, the tests, the scenarios
 and the benchmark: [`gate.py`](diff_drive_safety/gate.py),
 [`tracking.py`](diff_drive_safety/tracking.py) and
-[`interlocks.py`](diff_drive_safety/interlocks.py). Details are in [SAFETY.md](SAFETY.md).
+[`interlocks.py`](diff_drive_safety/interlocks.py). Design details are in
+[SAFETY.md](SAFETY.md), and every hazard with its test is in [HAZARDS.md](HAZARDS.md).
 
 ## Replay the tests
 
@@ -112,9 +162,10 @@ git clone --depth 1 https://github.com/adoodevv/robot-safety-gate.git
 cd robot-safety-gate
 python3 -m pytest test
 python3 scenarios/run_scenarios.py
+python3 scenarios/crowd_test.py --first-seed 1000    # slow: several minutes
 ```
 
-Any run can be replayed by its seed, and either new feature can be switched off:
+Any run can be replayed by its seed, and features can be switched off to see what they do:
 
 ```bash
 python3 scenarios/run_scenarios.py --scenario hidden_person --seed 1005 --trace run.csv
@@ -167,6 +218,8 @@ already have the original.
 - **The low sensor only faces forward** and sees one plane 0.08 m above the floor. A hand
   flat on the ground, or someone low behind a reversing robot, is still missed. A real
   product needs bumpers as well.
+- **The brake check needs a slowdown to learn from,** so the first one with bad brakes is
+  still a risk. It trusts odometry, so it cannot see wheels sliding.
 - **People are assumed to keep walking the same way.** The main lidar needs about 0.2 s to
   notice that they are walking.
 - **Status signals are trusted.** The gate acts on an emergency stop or a bad signature, but

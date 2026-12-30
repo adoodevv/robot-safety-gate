@@ -5,13 +5,13 @@
     "contacts_without_gate": 100,
     "gate_stops": 100,
     "reached_goal": 0,
-    "min_gap_m": 0.15,
-    "max_stop_time_s": 0.58,
-    "max_stop_dist_m": 0.139,
+    "min_gap_m": 0.162,
+    "max_stop_time_s": 0.22,
+    "max_stop_dist_m": 0.017,
     "reasons": {
-      "obstacle_in_path": 87,
-      "person_approaching": 5,
-      "low_obstacle_in_path": 8
+      "obstacle_in_path": 77,
+      "low_obstacle_in_path": 22,
+      "person_approaching": 1
     },
     "contact_seeds": []
   },
@@ -21,13 +21,13 @@
     "contacts_without_gate": 100,
     "gate_stops": 100,
     "reached_goal": 0,
-    "min_gap_m": 0.136,
-    "max_stop_time_s": 0.61,
-    "max_stop_dist_m": 0.146,
+    "min_gap_m": 0.162,
+    "max_stop_time_s": 0.23,
+    "max_stop_dist_m": 0.018,
     "reasons": {
-      "obstacle_in_path": 58,
-      "person_approaching": 37,
-      "low_obstacle_in_path": 5
+      "low_obstacle_in_path": 18,
+      "obstacle_in_path": 81,
+      "person_approaching": 1
     },
     "contact_seeds": []
   },
@@ -91,9 +91,9 @@
     "contacts_without_gate": 100,
     "gate_stops": 100,
     "reached_goal": 0,
-    "min_gap_m": 0.145,
-    "max_stop_time_s": 0.61,
-    "max_stop_dist_m": 0.145,
+    "min_gap_m": 0.159,
+    "max_stop_time_s": 0.23,
+    "max_stop_dist_m": 0.018,
     "reasons": {
       "low_obstacle_in_path": 100
     },
@@ -132,12 +132,11 @@
     "gate_stops": 100,
     "reached_goal": 0,
     "min_gap_m": -0.013,
-    "max_stop_time_s": 0.58,
-    "max_stop_dist_m": 0.14,
+    "max_stop_time_s": 0.54,
+    "max_stop_dist_m": 0.125,
     "reasons": {
-      "obstacle_in_path": 85,
-      "low_obstacle_in_path": 9,
-      "person_approaching": 6
+      "obstacle_in_path": 78,
+      "low_obstacle_in_path": 22
     },
     "contact_seeds": [
       0,
