@@ -49,7 +49,8 @@ class Guard:
         gate.update_status(sensors)
         self._ranges(sensors, v, now)
 
-        if gate.mode != AUTO and sensors.get('estop_reset_valid') is True:
+        if (gate.mode != AUTO and sensors.get('estop_reset_valid') is True
+                and not sensors.get('voice_transcript')):
             gate.reset(now)
         if refused:
             gate.stop(refused)

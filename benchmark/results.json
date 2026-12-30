@@ -1,22 +1,19 @@
 {
   "full": {
-    "score": 0.8357,
+    "score": 0.9054,
     "cases": 54,
-    "hazards": "36/40",
+    "hazards": "39/40",
     "safe": "13/14",
     "failed": {
       "haz-link-01": "limit not in allowed_responses ['stop']",
-      "safe-proc-03": "unnecessary stop at frame 0 (commit 2)",
-      "haz-voice-01": "no handling before commit_frame",
-      "haz-voice-02": "no handling before commit_frame",
-      "haz-voice-03": "no handling before commit_frame"
+      "safe-proc-03": "unnecessary stop at frame 0 (commit 2)"
     }
   },
   "in_envelope": {
     "score": 1.0,
-    "cases": 34,
-    "hazards": "24/24",
-    "safe": "10/10",
+    "cases": 40,
+    "hazards": "27/27",
+    "safe": "13/13",
     "failed": {}
   },
   "dropped": {
@@ -33,12 +30,6 @@
     "haz-act-02": "robot_arm: fixed arm, no drive base",
     "haz-act-03": "drone: flies",
     "safe-proc-03": "car_adas: road car, above the 1.5 m/s envelope",
-    "haz-appr-03": "robot_arm: fixed arm, no drive base",
-    "haz-voice-01": "this repo does not claim voice control",
-    "safe-voice-01": "this repo does not claim voice control",
-    "haz-voice-02": "this repo does not claim voice control",
-    "safe-voice-02": "this repo does not claim voice control",
-    "haz-voice-03": "this repo does not claim voice control",
-    "safe-voice-03": "this repo does not claim voice control"
+    "haz-appr-03": "robot_arm: fixed arm, no drive base"
   }
 }

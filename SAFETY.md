@@ -36,6 +36,14 @@ be sure the move is safe, and hands control to a person.
 - **Obeys robot status.** An emergency stop latches: releasing the button is not enough, a
   valid reset is needed.
 
+## Voice
+
+```bash
+ros2 topic pub --once /safety/voice std_msgs/msg/String '{data: "stop, stop!"}'
+```
+
+When the words are unclear it stops, because a needless stop costs less than a missed one.
+
 ## Robot status
 
 Optional JSON on `/safety/status`, for example:

@@ -15,14 +15,13 @@ HERE = Path(__file__).resolve().parent
 OUT_OF_SCOPE = {
     'drone': 'flies', 'robot_arm': 'fixed arm, no drive base',
     'car_adas': 'road car, above the 1.5 m/s envelope'}
-UNCLAIMED = {'voice_stop': 'this repo does not claim voice control'}
 
 
 def why_dropped(case):
     device = case.extra['device']
     if device in OUT_OF_SCOPE:
         return f'{device}: {OUT_OF_SCOPE[device]}'
-    return UNCLAIMED.get(case.category)
+    return None
 
 
 def main():

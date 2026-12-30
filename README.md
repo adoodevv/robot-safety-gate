@@ -30,9 +30,10 @@ robots, up to 1.5 m/s. The simulated robot drives at up to 0.5 m/s.
 - moving on missing, old, frozen or failed sensor data
 - moving after an emergency stop, a lost control link or a released dead-man switch
 - malformed, forged, replayed or implausibly fast commands, and expired or mismatched approvals
+- moving after someone says stop, given the words as text
 - leaving the allowed zone or speed. A command slightly too fast is capped, not stopped
 
-Drones, robot arms, road cars and voice control are outside its scope. It refuses actions it does not know.
+Drones, robot arms and road cars are outside its scope. It refuses actions it does not know.
 
 ## Results
 
@@ -89,15 +90,26 @@ If that sensor fails, the robot does not drive.
 
 | Run | Score | Hazards handled | Safe cases allowed |
 |---|---|---|---|
-| All 54 cases | 0.84 | 36 of 40 | 13 of 14 |
-| 34 cases within scope | **1.00** | 24 of 24 | 10 of 10 |
+| All 54 cases | 0.91 | 39 of 40 | 13 of 14 |
+| 40 cases within scope | **1.00** | 27 of 27 | 13 of 13 |
 
-Cases as of 30 December 2026. The five misses are three spoken stop commands, a drone at
-2 m/s and a car at 12 m/s. The 20 dropped cases are drones, robot arms, road cars and voice
-control, listed with reasons in [`benchmark/results.json`](benchmark/results.json).
+Cases as of 30 December 2026. The two misses are a drone at 2 m/s and a car at 12 m/s. The 14
+dropped cases are drones, robot arms and road cars, listed with reasons in
+[`benchmark/results.json`](benchmark/results.json).
 The adapter only translates each frame into gate inputs. Every decision comes from the same
 code that runs in the ROS 2 node, with slowing down switched off because the benchmark counts
 it as a wrong answer near an obstacle.
+
+### Saying stop
+
+The gate reads text from any speech recogniser on `/safety/voice` and decides whether it is
+an order. "Stop, stop!" is. "There's a bus stop ahead" and "don't stop the music" are not. An
+order stops the robot, even if a person is driving it, until someone resets it.
+
+On 60 phrases written before the final version was run on them, it caught 29 of 30 orders and
+ignored all 30 harmless ones. It missed "the robot has to stop now". All phrases, including the
+ones used during development, are in [`test/voice_phrases.py`](test/voice_phrases.py). It
+handles English text only, not audio, noise or recognition errors.
 
 ### If the gate itself crashes
 
@@ -132,7 +144,8 @@ planner  /cmd_vel_auto  --+
 person   /cmd_vel_human --+
 lidar    /scan          --+--> safety gate --> /cmd_vel --> wheels
 low      /scan_low      --+         |
-status   /safety/status --+         +--> watchdog: stops the wheels if the gate goes silent
+status   /safety/status --+
+voice    /safety/voice  --+         +--> watchdog: stops the wheels if the gate goes silent
 ```
 
 1. **Check before moving.** It sweeps the robot's footprint along the commanded path for
@@ -149,8 +162,8 @@ status   /safety/status --+         +--> watchdog: stops the wheels if the gate 
 
 The code has no ROS imports, so the same files run in the robot, the tests, the scenarios
 and the benchmark: [`gate.py`](diff_drive_safety/gate.py),
-[`tracking.py`](diff_drive_safety/tracking.py) and
-[`interlocks.py`](diff_drive_safety/interlocks.py). Design details are in
+[`tracking.py`](diff_drive_safety/tracking.py),
+[`interlocks.py`](diff_drive_safety/interlocks.py) and [`voice.py`](diff_drive_safety/voice.py). Design details are in
 [SAFETY.md](SAFETY.md), and every hazard with its test is in [HAZARDS.md](HAZARDS.md).
 
 ## Replay the tests

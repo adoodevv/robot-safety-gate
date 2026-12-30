@@ -21,6 +21,7 @@ import numpy as np
 
 from .interlocks import Interlocks
 from .tracking import Tracker
+from .voice import is_stop_order
 
 AUTO, PAUSED, STOPPED, HUMAN = 'AUTO', 'PAUSED', 'STOPPED', 'HUMAN'
 MAIN, LOW = 'scan', 'low_scan'
@@ -94,6 +95,7 @@ class SafetyGate:
         self._tracker = Tracker()
         self._odom = None           # (x, y, heading, v, w, stamp)
         self._last_out = (0.0, 0.0)
+        self._voice_stop = False    # holds a driving person too, until they let go
         self._clear_since = None
         self.decel = self.cfg.decel     # lowered if the brakes prove weaker
         self._braking = None            # (time, speed) where the current measurement began
@@ -107,6 +109,13 @@ class SafetyGate:
     def update_status(self, status):
         """Robot status, see interlocks.py. Replaces the previous status."""
         self.interlocks.update(status)
+        self.hear(status.get('voice_transcript'))
+
+    def hear(self, text):
+        """Words spoken near the robot, already turned into text."""
+        if text and (not isinstance(text, str) or is_stop_order(text)):
+            self._voice_stop = True
+            self._latch('voice_stop')
 
     def update_scan(self, ranges, angle_min, angle_inc, range_min, range_max, stamp):
         src = self._read_scan(MAIN, 0.0, ranges, angle_min, angle_inc,
@@ -207,8 +216,12 @@ class SafetyGate:
             else:
                 return self._step_auto(now)
 
+        if not human:
+            self._voice_stop = False
         if lock:                    # an e-stop also stops the person
             self._latch(lock)
+        elif self._voice_stop:
+            self._latch('voice_stop')
         elif human:
             self.mode = HUMAN
             ok, v, w = self._limit(human[0], human[1], *(

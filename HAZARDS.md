@@ -22,10 +22,12 @@ Reaction: **slow / pause** resumes by itself once the path has stayed clear for 
 | 12 | Broken or absurd command | Range and type checks | Stop | `test_invalid_command_stops`, `test_adapter.py` |
 | 13 | Restart after an emergency stop | The stop is remembered until a valid reset | Stop | `test_stop_stays_until_valid_reset` |
 | 14 | A person steers into someone | Human commands are checked too | Blocks that direction | `test_human_can_back_away_but_not_push_forward` |
-| 15 | Lost link, forged or replayed command | Reported by the robot in its status | Stop | `test_adapter.py`, benchmark |
+| 15 | Someone shouts stop | Their words, as text | Stop | `test_voice.py`, benchmark |
+| 16 | Lost link, forged or replayed command | Reported by the robot in its status | Stop | `test_adapter.py`, benchmark |
 
 ## Not covered
 
+- Speech recognition itself: a stop order that is misheard never reaches the gate
 - Low objects behind the robot, or lower than 0.08 m
 - Wheels sliding while the encoders say the robot has stopped
 - The gate and the watchdog failing together, or the computer itself freezing. This needs a

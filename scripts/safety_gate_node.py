@@ -5,7 +5,8 @@ Sits between every velocity source and the wheels:
   /cmd_vel_auto  (planner) --+
   /cmd_vel_human (person)  --+--> safety gate --> /cmd_vel --> Gazebo
   /scan          (lidar)   --+
-  /scan_low      (near the floor), /odom, /safety/status (JSON, optional)
+  /scan_low      (near the floor), /odom, /safety/status (JSON, optional),
+  /safety/voice  (text, optional)
 """
 import json
 import math
@@ -43,6 +44,7 @@ class SafetyGateNode(Node):
         self.create_subscription(LaserScan, 'scan_low', self.on_low_scan, qos_profile_sensor_data)
         self.create_subscription(Odometry, 'odom', self.on_odom, qos_profile_sensor_data)
         self.create_subscription(String, 'safety/status', self.on_status, 10)
+        self.create_subscription(String, 'safety/voice', self.on_voice, 10)
         self.create_subscription(
             Twist, 'cmd_vel_auto',
             lambda m: self.gate.update_auto(m.linear.x, m.angular.z, self.now()), 1)
@@ -70,6 +72,11 @@ class SafetyGateNode(Node):
         p, q, t = m.pose.pose.position, m.pose.pose.orientation, m.twist.twist
         self.gate.update_odom(p.x, p.y, 2 * math.atan2(q.z, q.w), t.linear.x, t.angular.z,
                               seconds(m.header.stamp))
+
+    def on_voice(self, m):
+        """Text from a speech recogniser."""
+        self.gate.hear(m.data)
+        self.tick()
 
     def on_status(self, m):
         """Fields are described in diff_drive_safety/interlocks.py."""
